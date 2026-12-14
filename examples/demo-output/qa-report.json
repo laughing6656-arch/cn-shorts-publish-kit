@@ -1,0 +1,59 @@
+{
+  "video": "video.mp4",
+  "duration_seconds": 52.903,
+  "width": 1080,
+  "height": 1920,
+  "fps": 30.0,
+  "video_codec": "h264",
+  "audio_codec": "aac",
+  "audio_sample_rate": 96000,
+  "bitrate_kbps": 1416.2,
+  "loudness_lufs": -16.0,
+  "true_peak_dbtp": -1.4,
+  "cover": "cover.jpg",
+  "cover_width": 1080,
+  "cover_height": 1440,
+  "contact_sheet": "examples/demo-output/contact-sheet.svg",
+  "issues": [
+    {
+      "level": "ok",
+      "code": "aspect",
+      "message": "竖版规格正常：1080×1920，接近 9:16。"
+    },
+    {
+      "level": "ok",
+      "code": "resolution",
+      "message": "分辨率达到竖版短视频常用规格。"
+    },
+    {
+      "level": "ok",
+      "code": "duration",
+      "message": "时长 52.9 秒。"
+    },
+    {
+      "level": "ok",
+      "code": "audio",
+      "message": "音频轨正常：aac。"
+    },
+    {
+      "level": "ok",
+      "code": "loudness",
+      "message": "响度 -16.0 LUFS，处于常用区间。"
+    },
+    {
+      "level": "ok",
+      "code": "cover",
+      "message": "封面尺寸正常：1080×1440。"
+    },
+    {
+      "level": "warn",
+      "code": "subtitle_safe_area",
+      "message": "请打开 contact-sheet.jpg 人工确认：字幕不要贴边，长句不要被左右裁切，底部不要被平台文案区挡住。"
+    },
+    {
+      "level": "warn",
+      "code": "ai_label",
+      "message": "如果是 AI 生成或 AI 辅助内容，发布时记得按平台规则勾选 AI 生成标识。"
+    }
+  ]
+}
