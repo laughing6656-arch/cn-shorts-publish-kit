@@ -25,6 +25,7 @@
 - 用 FFmpeg `loudnorm` 分析响度（LUFS）和真峰值（dBTP）
 - 在 10%、50%、90% 位置抽帧，生成 `contact-sheet.jpg` 检查字幕是否贴边或被裁
 - 检查封面尺寸，推荐 1080×1440 或 1080×1920
+- 字幕安全区自动检测：`--subtitles` 检查 SRT/ASS 单行宽度、阅读速度、边距；抽帧启发式检测烧录字幕是否贴边
 - 生成 `qa-report.json` 机器可读质检报告
 - 生成 `publish-package.md`：抖音 / 小红书 / YouTube Shorts 文案、标签和发布勾选清单
 
@@ -49,7 +50,7 @@ PYTHONPATH=src python -m cn_shorts check video.mp4
 只做质检：
 
 ```bash
-cn-shorts check video.mp4 --cover cover.jpg
+cn-shorts check video.mp4 --cover cover.jpg --subtitles subtitles.ass
 ```
 
 生成发布包：
@@ -87,13 +88,13 @@ cn-shorts-output/
 | 响度 | 约 -20 到 -10 LUFS 为常用区间；短视频常用约 -14 LUFS |
 | 真峰值 | 高于 -1.0 dBTP 会提醒接近爆音 |
 | 封面 | 推荐 1080×1440 或 1080×1920 |
-| 字幕 | 生成抽帧图，人工确认不贴边、不被裁、底部不被平台文案区挡住 |
+| 字幕文件 | 单行建议 ≤18 个汉字单位，>22 报错；阅读速度 >12 字/秒提醒；ASS 边距太小提醒贴边/遮挡 |
+| 烧录字幕 | 抽帧检测字幕区边缘高对比内容密度，给低/中/高贴边风险；繁忙背景可能误报，最终以抽帧图人工确认 |
 | AI 标识 | 提醒按平台规则勾选 AI 生成标识 |
 
 ## 路线图
 
-- [ ] 字幕安全区自动检测：识别字幕是否贴近左右边缘和底部平台区
-- [ ] SRT/ASS 字幕检查：单行字数、显示时长、阅读速度
+- [x] 字幕安全区自动检测：SRT/ASS 行宽、阅读速度、边距 + 烧录字幕贴边启发式检测
 - [ ] 封面标题安全区模板
 - [ ] Windows 一键运行包
 - [ ] 与 AutoClip / Concat 的发布包格式互通

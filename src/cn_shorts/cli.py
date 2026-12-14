@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import sys
+import unicodedata
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -43,6 +44,11 @@ class Report:
     cover_width: int | None = None
     cover_height: int | None = None
     contact_sheet: str | None = None
+    subtitle_file: str | None = None
+    subtitle_cues: int | None = None
+    subtitle_max_line_units: float | None = None
+    subtitle_max_chars_per_second: float | None = None
+    burned_subtitle_edge_risk: str | None = None
     issues: list[Issue] = field(default_factory=list)
 
     @property
@@ -181,6 +187,248 @@ def make_contact_sheet(video: Path, duration: float | None, out_dir: Path) -> Pa
     return sheet if result.returncode == 0 and sheet.exists() else frames[0]
 
 
+@dataclass
+class Cue:
+    start: float
+    end: float
+    lines: list[str]
+
+    @property
+    def duration(self) -> float:
+        return max(0.0, self.end - self.start)
+
+    @property
+    def text(self) -> str:
+        return "".join(self.lines)
+
+
+def text_width_units(text: str) -> float:
+    """Estimate rendered line width: CJK/fullwidth = 1 unit, ASCII = 0.5."""
+    units = 0.0
+    for char in text:
+        if char.isspace():
+            units += 0.3
+        elif unicodedata.east_asian_width(char) in {"W", "F"}:
+            units += 1.0
+        else:
+            units += 0.5
+    return round(units, 2)
+
+
+def parse_timestamp(value: str) -> float:
+    value = value.strip().replace(",", ".")
+    parts = value.split(":")
+    try:
+        if len(parts) == 3:
+            return int(parts[0]) * 3600 + int(parts[1]) * 60 + float(parts[2])
+        if len(parts) == 2:
+            return int(parts[0]) * 60 + float(parts[1])
+    except ValueError:
+        return 0.0
+    return 0.0
+
+
+def strip_subtitle_markup(text: str) -> str:
+    text = re.sub(r"\{[^}]*\}", "", text)
+    text = re.sub(r"<[^>]+>", "", text)
+    return text.replace("\\N", "\n").replace("\\n", "\n").strip()
+
+
+def parse_srt(content: str) -> list[Cue]:
+    cues: list[Cue] = []
+    blocks = re.split(r"\n\s*\n", content.strip())
+    for block in blocks:
+        lines = [line.strip() for line in block.splitlines() if line.strip()]
+        timing = next((line for line in lines if "-->" in line), None)
+        if not timing:
+            continue
+        start_raw, end_raw = timing.split("-->", 1)
+        text_lines = [strip_subtitle_markup(line) for line in lines if "-->" not in line and not line.isdigit()]
+        text_lines = [line for line in text_lines if line]
+        if text_lines:
+            cues.append(Cue(parse_timestamp(start_raw), parse_timestamp(end_raw.split()[0]), text_lines))
+    return cues
+
+
+def parse_ass(content: str) -> tuple[list[Cue], dict[str, Any]]:
+    cues: list[Cue] = []
+    meta: dict[str, Any] = {"styles": {}}
+    section = ""
+    style_format: list[str] = []
+    event_format: list[str] = []
+    for raw in content.splitlines():
+        line = raw.strip()
+        if line.startswith("[") and line.endswith("]"):
+            section = line.lower()
+            continue
+        if section == "[script info]":
+            if line.lower().startswith("playresx:"):
+                meta["play_res_x"] = int(line.split(":", 1)[1])
+            elif line.lower().startswith("playresy:"):
+                meta["play_res_y"] = int(line.split(":", 1)[1])
+        elif section in {"[v4+ styles]", "[v4 styles]"}:
+            if line.lower().startswith("format:"):
+                style_format = [item.strip() for item in line.split(":", 1)[1].split(",")]
+            elif line.lower().startswith("style:") and style_format:
+                values = [item.strip() for item in line.split(":", 1)[1].split(",")]
+                style = dict(zip(style_format, values))
+                meta["styles"][style.get("Name", "")] = style
+        elif section == "[events]":
+            if line.lower().startswith("format:"):
+                event_format = [item.strip() for item in line.split(":", 1)[1].split(",")]
+            elif line.lower().startswith("dialogue:") and event_format:
+                # Text is the last field and may contain commas.
+                values = line.split(":", 1)[1].split(",", len(event_format) - 1)
+                event = dict(zip(event_format, [v.strip() for v in values]))
+                text = strip_subtitle_markup(event.get("Text", ""))
+                if text:
+                    cues.append(
+                        Cue(
+                            parse_timestamp(event.get("Start", "0")),
+                            parse_timestamp(event.get("End", "0")),
+                            [part for part in text.splitlines() if part.strip()],
+                        )
+                    )
+    return cues, meta
+
+
+def check_subtitle_file(path: Path, report: Report) -> None:
+    if not path.exists():
+        raise SystemExit(f"字幕文件不存在：{path}")
+    content = path.read_text(encoding="utf-8-sig", errors="replace")
+    suffix = path.suffix.lower()
+    meta: dict[str, Any] = {}
+    if suffix == ".ass" or suffix == ".ssa":
+        cues, meta = parse_ass(content)
+    elif suffix == ".srt":
+        cues = parse_srt(content)
+    else:
+        raise SystemExit("字幕文件只支持 .srt 或 .ass")
+    if not cues:
+        report.issues.append(Issue("error", "subtitle_parse", "字幕文件里没有解析到有效字幕条目。"))
+        return
+
+    report.subtitle_file = str(path)
+    report.subtitle_cues = len(cues)
+    max_units = max(text_width_units(line) for cue in cues for line in cue.lines)
+    report.subtitle_max_line_units = max_units
+    cps_values = [len(cue.text) / cue.duration for cue in cues if cue.duration > 0]
+    report.subtitle_max_chars_per_second = round(max(cps_values), 2) if cps_values else None
+
+    long_lines = [(cue, line) for cue in cues for line in cue.lines if text_width_units(line) > 18]
+    very_long = [(cue, line) for cue in cues for line in cue.lines if text_width_units(line) > 22]
+    multi_line = [cue for cue in cues if len(cue.lines) > 2]
+    fast = [cue for cue in cues if cue.duration > 0 and len(cue.text) / cue.duration > 12]
+    too_short = [cue for cue in cues if 0 < cue.duration < 0.8]
+
+    if very_long:
+        example = very_long[0][1]
+        report.issues.append(
+            Issue("error", "subtitle_line_width", f"有 {len(very_long)} 行字幕过长（最宽 {max_units:.0f} 个汉字单位），竖版很容易被裁。例：{example}")
+        )
+    elif long_lines:
+        report.issues.append(
+            Issue("warn", "subtitle_line_width", f"有 {len(long_lines)} 行字幕偏长（最宽 {max_units:.0f} 个汉字单位），建议单行控制在 18 个汉字以内并断句。")
+        )
+    else:
+        report.issues.append(Issue("ok", "subtitle_line_width", f"字幕单行宽度正常，最宽 {max_units:.0f} 个汉字单位。"))
+
+    if multi_line:
+        report.issues.append(Issue("warn", "subtitle_lines", f"有 {len(multi_line)} 条字幕超过 2 行，可能挡住画面主体。"))
+    if fast:
+        report.issues.append(
+            Issue("warn", "subtitle_speed", f"有 {len(fast)} 条字幕阅读速度过快（最高 {report.subtitle_max_chars_per_second} 字/秒），建议拆分或延长显示。")
+        )
+    elif report.subtitle_max_chars_per_second is not None:
+        report.issues.append(Issue("ok", "subtitle_speed", f"字幕阅读速度正常，最高 {report.subtitle_max_chars_per_second} 字/秒。"))
+    if too_short:
+        report.issues.append(Issue("warn", "subtitle_duration", f"有 {len(too_short)} 条字幕显示短于 0.8 秒，观众可能看不清。"))
+
+    styles = meta.get("styles", {})
+    for name, style in styles.items():
+        try:
+            margin_l = int(style.get("MarginL", 0))
+            margin_r = int(style.get("MarginR", 0))
+            margin_v = int(style.get("MarginV", 0))
+            play_x = int(meta.get("play_res_x") or report.width or 1080)
+            play_y = int(meta.get("play_res_y") or report.height or 1920)
+        except (TypeError, ValueError):
+            continue
+        if margin_l < play_x * 0.04 or margin_r < play_x * 0.04:
+            report.issues.append(
+                Issue("warn", "subtitle_margin", f"ASS 样式 {name} 左右边距太小（{margin_l}/{margin_r}），字幕可能贴边；建议至少为画面宽度的 5%。")
+            )
+        # MarginV is a bottom margin only for bottom alignments (1/2/3);
+        # for top alignments (7/8/9) it is the top margin, so skip the check.
+        alignment = style.get("Alignment", "2")
+        if alignment in {"1", "2", "3"} and margin_v < play_y * 0.05:
+            report.issues.append(
+                Issue("warn", "subtitle_margin_v", f"ASS 样式 {name} 底部边距太小（{margin_v}），可能被平台文案区挡住；建议至少为画面高度的 6%。")
+            )
+
+
+def burned_subtitle_edge_risk(video: Path, duration: float | None) -> str | None:
+    """Heuristic: look for high-contrast detail touching the subtitle-zone edges.
+
+    Samples three frames as small grayscale images and measures edge density in
+    the left/right/bottom strips of the lower subtitle band. This is a warning
+    signal only; busy backgrounds can trigger it.
+    """
+    if not duration or duration <= 0:
+        return None
+    require_tool("ffmpeg")
+    width, height = 180, 320
+    risky_frames = 0
+    sampled = 0
+    for ratio in (0.15, 0.5, 0.85):
+        ts = max(0.1, duration * ratio)
+        result = subprocess.run(
+            [
+                "ffmpeg", "-hide_banner", "-loglevel", "error",
+                "-ss", f"{ts:.3f}", "-i", str(video),
+                "-frames:v", "1", "-vf", f"scale={width}:{height},format=gray",
+                "-f", "rawvideo", "-",
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
+        )
+        data = result.stdout
+        if len(data) < width * height:
+            continue
+        sampled += 1
+        # Subtitle band: lower 28% of frame, excluding the very bottom 2%.
+        band_top = int(height * 0.70)
+        band_bottom = int(height * 0.98)
+        left_edge = int(width * 0.045)
+        right_edge = int(width * 0.955)
+        bottom_edge = int(height * 0.94)
+
+        def edge_density(x0: int, x1: int, y0: int, y1: int) -> float:
+            hits = 0
+            total = 0
+            for y in range(y0, y1):
+                row = y * width
+                for x in range(x0, x1 - 1):
+                    total += 1
+                    if abs(data[row + x] - data[row + x + 1]) > 60:
+                        hits += 1
+            return hits / total if total else 0.0
+
+        left = edge_density(0, left_edge, band_top, band_bottom)
+        right = edge_density(right_edge, width, band_top, band_bottom)
+        bottom = edge_density(int(width * 0.15), int(width * 0.85), bottom_edge, band_bottom)
+        if left > 0.08 or right > 0.08 or bottom > 0.10:
+            risky_frames += 1
+    if sampled == 0:
+        return None
+    if risky_frames >= 2:
+        return "high"
+    if risky_frames == 1:
+        return "medium"
+    return "low"
+
+
 def aspect_ratio(width: int, height: int) -> float:
     return width / height if height else 0
 
@@ -234,11 +482,25 @@ def evaluate(report: Report) -> None:
     else:
         issues.append(Issue("warn", "cover", "未提供封面；建议单独准备 1080×1440 封面，不要只靠平台自动截帧。"))
 
-    issues.append(Issue("warn", "subtitle_safe_area", "请打开 contact-sheet.jpg 人工确认：字幕不要贴边，长句不要被左右裁切，底部不要被平台文案区挡住。"))
+    if report.burned_subtitle_edge_risk == "high":
+        issues.append(Issue("warn", "subtitle_safe_area", "烧录字幕贴边风险高：抽帧检测到字幕区左右或底部边缘有高对比内容，可能已被裁切或会被平台文案区挡住，请打开 contact-sheet.jpg 确认。"))
+    elif report.burned_subtitle_edge_risk == "medium":
+        issues.append(Issue("warn", "subtitle_safe_area", "烧录字幕贴边风险中等：有一帧字幕区边缘内容密集，请打开 contact-sheet.jpg 人工确认。"))
+    elif report.burned_subtitle_edge_risk == "low":
+        issues.append(Issue("ok", "subtitle_safe_area", "烧录字幕贴边检测低风险：抽帧未发现字幕区边缘密集内容。"))
+    else:
+        issues.append(Issue("warn", "subtitle_safe_area", "请打开 contact-sheet.jpg 人工确认：字幕不要贴边，长句不要被左右裁切，底部不要被平台文案区挡住。"))
     issues.append(Issue("warn", "ai_label", "如果是 AI 生成或 AI 辅助内容，发布时记得按平台规则勾选 AI 生成标识。"))
 
 
-def build_report(video: Path, cover: Path | None, out_dir: Path, make_frames: bool = True) -> Report:
+def build_report(
+    video: Path,
+    cover: Path | None,
+    out_dir: Path,
+    make_frames: bool = True,
+    subtitles: Path | None = None,
+    check_burned: bool = True,
+) -> Report:
     if not video.exists():
         raise SystemExit(f"视频不存在：{video}")
     data = probe_media(video)
@@ -287,7 +549,12 @@ def build_report(video: Path, cover: Path | None, out_dir: Path, make_frames: bo
         sheet = make_contact_sheet(video, report.duration_seconds, out_dir)
         report.contact_sheet = str(sheet) if sheet else None
 
+    if check_burned:
+        report.burned_subtitle_edge_risk = burned_subtitle_edge_risk(video, report.duration_seconds)
+
     evaluate(report)
+    if subtitles:
+        check_subtitle_file(subtitles, report)
     return report
 
 
@@ -383,6 +650,8 @@ def parse_platforms(value: str) -> list[str]:
 def add_common_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("video", type=Path, help="要检查的 MP4/MOV 视频")
     parser.add_argument("--cover", type=Path, help="封面图片，可选")
+    parser.add_argument("--subtitles", type=Path, help="字幕文件 .srt/.ass，可选；检查行宽、阅读速度和边距")
+    parser.add_argument("--no-burned-check", action="store_true", help="跳过烧录字幕贴边启发式检测")
     parser.add_argument("--out", type=Path, default=Path("cn-shorts-output"), help="输出目录，默认 cn-shorts-output")
     parser.add_argument("--no-frames", action="store_true", help="不生成抽帧检查图")
 
@@ -405,7 +674,14 @@ def main(argv: list[str] | None = None) -> int:
     out_dir: Path = args.out
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    report = build_report(args.video, args.cover, out_dir, make_frames=not args.no_frames)
+    report = build_report(
+        args.video,
+        args.cover,
+        out_dir,
+        make_frames=not args.no_frames,
+        subtitles=args.subtitles,
+        check_burned=not args.no_burned_check,
+    )
     report_path = out_dir / "qa-report.json"
     report_path.write_text(json.dumps(asdict(report), ensure_ascii=False, indent=2), encoding="utf-8")
 

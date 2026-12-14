@@ -1,6 +1,15 @@
 import unittest
 
-from cn_shorts.cli import Report, evaluate, normalize_tags, parse_fps, platform_copy
+from cn_shorts.cli import (
+    Report,
+    evaluate,
+    normalize_tags,
+    parse_ass,
+    parse_fps,
+    parse_srt,
+    platform_copy,
+    text_width_units,
+)
 
 
 class TestHelpers(unittest.TestCase):
@@ -21,6 +30,35 @@ class TestHelpers(unittest.TestCase):
         report = Report(video="x.mp4", width=1920, height=1080, duration_seconds=30, audio_codec="aac")
         evaluate(report)
         self.assertFalse(report.ok)
+
+    def test_text_width_units(self):
+        self.assertEqual(text_width_units("你好世界"), 4.0)
+        self.assertEqual(text_width_units("hello"), 2.5)
+
+    def test_parse_srt(self):
+        cues = parse_srt("1\n00:00:00,000 --> 00:00:02,000\n你好世界\n\n2\n00:00:02,000 --> 00:00:04,500\n第二句\n")
+        self.assertEqual(len(cues), 2)
+        self.assertEqual(cues[0].duration, 2.0)
+        self.assertEqual(cues[1].text, "第二句")
+
+    def test_parse_ass(self):
+        content = """[Script Info]
+PlayResX: 1080
+PlayResY: 1920
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, Alignment, MarginL, MarginR, MarginV
+Style: Main,Noto Sans CJK SC,58,2,70,70,150
+
+[Events]
+Format: Layer, Start, End, Style, Text
+Dialogue: 0,0:00:00.00,0:00:02.00,Main,你好，世界
+"""
+        cues, meta = parse_ass(content)
+        self.assertEqual(len(cues), 1)
+        self.assertEqual(cues[0].text, "你好，世界")
+        self.assertEqual(meta["play_res_x"], 1080)
+        self.assertEqual(meta["styles"]["Main"]["MarginL"], "70")
 
     def test_evaluate_vertical_ok(self):
         report = Report(

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cn-shorts-publish-kit"
-version = "0.1.0"
+version = "0.2.0"
 description = "Pre-publish QA and publish-package generator for Chinese short-video creators"
 readme = "README.md"
 requires-python = ">=3.10"
