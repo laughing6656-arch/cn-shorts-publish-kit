@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- 仓库门面更新：GitHub Actions CI（Python 3.10/3.12 + FFmpeg 跑全部测试）、CONTRIBUTING 贡献指南、中文 Issue 模板（Bug 报告 / 功能建议）、README 增加 CI badge 与真实运行终端演示图、英文 README 扩充至与中文版基本对应。
+
 ## 0.2.0
 
 - 新增字幕安全区自动检测：

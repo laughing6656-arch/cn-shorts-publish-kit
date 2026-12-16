@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="604" viewBox="0 0 880 604" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Noto Sans Mono CJK SC', monospace" font-size="16">
+<rect width="880" height="604" rx="12" fill="#0d1117"/>
+<circle cx="28" cy="26" r="7" fill="#f85149"/><circle cx="52" cy="26" r="7" fill="#d29922"/><circle cx="76" cy="26" r="7" fill="#3fb950"/>
+<text x="440" y="32" fill="#8b949e" text-anchor="middle" font-size="14">cn-shorts check — 真实运行输出</text>
+<text x="28" y="56" fill="#7ee787" xml:space="preserve">$ cn-shorts check video.mp4 --cover cover.jpg --subtitles subtitles.ass</text>
+<text x="28" y="82" fill="#e6edf3" xml:space="preserve">视频：video.mp4</text>
+<text x="28" y="108" fill="#e6edf3" xml:space="preserve">规格：1080×1920，时长 52.903 秒，帧率 30.0 fps</text>
+<text x="28" y="134" fill="#e6edf3" xml:space="preserve">响度：-16.0 LUFS，真峰值 -1.4 dBTP</text>
+<text x="28" y="160" fill="#e6edf3" xml:space="preserve">抽帧检查图：out/contact-sheet.jpg</text>
+<text x="28" y="212" fill="#3fb950" xml:space="preserve">✅ 竖版规格正常：1080×1920，接近 9:16。</text>
+<text x="28" y="238" fill="#3fb950" xml:space="preserve">✅ 分辨率达到竖版短视频常用规格。</text>
+<text x="28" y="264" fill="#3fb950" xml:space="preserve">✅ 时长 52.9 秒。</text>
+<text x="28" y="290" fill="#3fb950" xml:space="preserve">✅ 音频轨正常：aac。</text>
+<text x="28" y="316" fill="#3fb950" xml:space="preserve">✅ 响度 -16.0 LUFS，处于常用区间。</text>
+<text x="28" y="342" fill="#3fb950" xml:space="preserve">✅ 封面尺寸正常：1080×1440。</text>
+<text x="28" y="368" fill="#d29922" xml:space="preserve">⚠️ 烧录字幕贴边风险中等：有一帧字幕区边缘内容密集，</text>
+<text x="28" y="394" fill="#d29922" xml:space="preserve">   请打开 contact-sheet.jpg 人工确认。</text>
+<text x="28" y="420" fill="#d29922" xml:space="preserve">⚠️ 如果是 AI 生成或 AI 辅助内容，发布时记得按平台规则</text>
+<text x="28" y="446" fill="#d29922" xml:space="preserve">   勾选 AI 生成标识。</text>
+<text x="28" y="472" fill="#3fb950" xml:space="preserve">✅ 字幕单行宽度正常，最宽 13 个汉字单位。</text>
+<text x="28" y="498" fill="#3fb950" xml:space="preserve">✅ 字幕阅读速度正常，最高 4.93 字/秒。</text>
+<text x="28" y="550" fill="#e6edf3" xml:space="preserve">质检报告：out/qa-report.json</text>
+</svg>

@@ -1,8 +1,13 @@
 # cn-shorts-publish-kit · 短视频发布包助手
 
+[![CI](https://github.com/laughing6656-arch/cn-shorts-publish-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/laughing6656-arch/cn-shorts-publish-kit/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 给中文创作者的本地短视频发布前质检工具：检查竖版规格、字幕安全区抽帧、响度、封面尺寸，一键生成抖音、小红书、YouTube Shorts 发布包。
 
 它不登录账号、不自动发布、不需要 API Key。所有检查都在本机完成，只依赖 Python 和 FFmpeg。
+
+![终端演示：cn-shorts check 真实运行输出](examples/demo-terminal.svg)
 
 ![抽帧检查图示例](examples/demo-output/contact-sheet.svg)
 
